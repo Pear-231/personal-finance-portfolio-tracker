@@ -5,9 +5,15 @@ class PortfolioMenu {
 
   static get items() {
     return [
-      { label: "Rebuild from Transactions", functionName: "rebuildFromTransactions" },
+      {
+        label: "Rebuild",
+        items: [
+          { label: "1. Portfolio Data", functionName: "rebuildPortfolioData" },
+          { label: "2. Portfolio", functionName: "rebuildPortfolio" },
+          { label: "3. Performance", functionName: "updatePerformance" }
+        ]
+      },
       { label: "Record Portfolio Data", functionName: "recordPortfolioData" },
-      { label: "Update Performance", functionName: "updatePerformance" },
       { label: "Refresh Prices", functionName: "refreshPrices", isQuiet: true }
     ];
   }
@@ -17,7 +23,7 @@ class PortfolioMenu {
   }
 
   static run(action) {
-    const item = PortfolioMenu.items.find(({ functionName }) => functionName === action.name);
+    const item = PortfolioMenu.items.flatMap((item) => item.items || [item]).find(({ functionName }) => functionName === action.name);
     return Logger.run(item.label, () => PortfolioMenu.runAction_(action), {
       isQuiet: item.isQuiet
     });
@@ -42,38 +48,48 @@ class PortfolioMenu {
   }
 
   static open() {
-    const menu = SpreadsheetApp.getUi().createMenu(PortfolioMenu.title);
-    for (const { label, functionName } of PortfolioMenu.items) menu.addItem(label, functionName);
+    const ui = SpreadsheetApp.getUi();
+    const menu = ui.createMenu(PortfolioMenu.title);
+    for (const { label, functionName, items } of PortfolioMenu.items) {
+      if (!items) {
+        menu.addItem(label, functionName);
+        continue;
+      }
+      const submenu = ui.createMenu(label);
+      for (const item of items) submenu.addItem(item.label, item.functionName);
+      menu.addSubMenu(submenu);
+    }
     menu.addToUi();
   }
 
-  static rebuildFromTransactions() {
+  static rebuildPortfolioData() {
     const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
     const log = PortfolioMenu.log;
-    log.information("rebuildFromTransactions", "Copying Portfolio Data before anything else is done.");
-    const backup = new PortfolioData(spreadsheet).backUp();
+    const data = new PortfolioData(spreadsheet);
+    log.information("rebuildPortfolioData", "Copying Portfolio Data before anything else is done.");
+    const backup = data.backUp();
 
-    log.information("rebuildFromTransactions", "Checking the transactions and loading the ledger.");
+    log.information("rebuildPortfolioData", "Checking the transactions and loading the ledger.");
     const inputs = LedgerReplay.load(spreadsheet, { isValidated: true });
 
-    log.information("rebuildFromTransactions", "Working out Portfolio Data from the ledger and the prices.");
-    const update = new PortfolioData(spreadsheet).update(inputs, { isRestatement: true });
-
-    log.information("rebuildFromTransactions", "Rebuilding the Portfolio sheet.");
-    const portfolio = Portfolio.rebuild(spreadsheet, inputs, update.observations);
-
-    log.information("rebuildFromTransactions", "Updating the Performance sheet.");
-    const performance = Performance.update(spreadsheet, {
-      assets: inputs.assets,
-      storedValuations: update.valuations
-    });
+    log.information("rebuildPortfolioData", "Working out Portfolio Data from the ledger and the prices.");
+    const update = data.update(inputs, { isRestatement: true });
 
     return (
-      `Rebuilt from transactions through ${Dates.formatDisplay(update.lastDate)}: ${update.priceCount} price ` +
+      `Portfolio Data rebuilt through ${Dates.formatDisplay(update.lastDate)}: ${update.priceCount} price ` +
       `and ${update.fxCount} FX observations added; ${PortfolioMenu.describeDataRows_(update)}.` +
       `${PortfolioData.describeProvisional(update.provisionalRowCount)} ` +
-      `${PortfolioMenu.describeBackup_(backup)} ${portfolio} ${performance}`
+      `${PortfolioMenu.describeBackup_(backup)} Next run Portfolio > Rebuild > 2. Portfolio.`
     );
+  }
+
+  static rebuildPortfolio() {
+    const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+    const inputs = LedgerReplay.load(spreadsheet, { isValidated: true });
+    const stored = new PortfolioData(spreadsheet).readValuations();
+    const observations = [...PortfolioData.buildRecordedObservations(stored, inputs.assets), ...inputs.valuations];
+    const result = Portfolio.rebuild(spreadsheet, inputs, observations);
+    return `${result} Next run Portfolio > Rebuild > 3. Performance.`;
   }
 
   static describeDataRows_({ valuations, rowsWritten }) {

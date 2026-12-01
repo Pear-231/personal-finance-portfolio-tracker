@@ -1,5 +1,9 @@
-function rebuildFromTransactions() {
-  return PortfolioMenu.run(PortfolioMenu.rebuildFromTransactions);
+function rebuildPortfolioData() {
+  return PortfolioMenu.run(PortfolioMenu.rebuildPortfolioData);
+}
+
+function rebuildPortfolio() {
+  return PortfolioMenu.run(PortfolioMenu.rebuildPortfolio);
 }
 
 function refreshPrices() {

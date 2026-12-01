@@ -249,7 +249,7 @@ class PortfolioData {
       PortfolioData.log.warning("appendNewValuations_", `${changed.length} stored rows no longer match the ledger, so nothing is written.`);
       throw new Error(
         `Portfolio Data is locked, and ${PortfolioData.describeChanges(changed)}. ` +
-          "Nothing was written. If history should change, run Rebuild from Transactions."
+          "Nothing was written. If history should change, run Portfolio > Rebuild > 1. Portfolio Data."
       );
     }
 
