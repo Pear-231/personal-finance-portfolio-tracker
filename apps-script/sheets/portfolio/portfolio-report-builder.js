@@ -110,7 +110,7 @@ class PortfolioReportBuilder {
 
   static sortHoldings_(snapshots) {
     return snapshots.sort(
-      (left, right) => left.openDate - right.openDate || left.asset.localeCompare(right.asset) || left.closeDate - right.closeDate
+      (left, right) => left.asset.localeCompare(right.asset) || left.openDate - right.openDate || left.closeDate - right.closeDate
     );
   }
 
@@ -225,6 +225,14 @@ class PortfolioReportBuilder {
     const assetTypes = AssetTypes.all.filter((type) => labels.includes(type));
     const findRow = (label) => PortfolioReportBuilder.findLabelRow_(labels, label, firstRow);
     const headingRows = new Map(assetTypes.map((type) => [type, findRow(type)]));
+    const holdingRows = (type) => {
+      const heading = headingRows.get(type);
+      const end = PortfolioReportBuilder.findNextHeading_(heading, headingRows.values(), labels.length + firstRow);
+      return Array.from({ length: end - heading - 1 }, (_, index) => ({
+        row: heading + index + 1,
+        weightColumn: includePercentages ? columns.value : columns.costBasis
+      }));
+    };
 
     const categories = assetTypes.map((type) => {
       const heading = headingRows.get(type);
@@ -233,7 +241,8 @@ class PortfolioReportBuilder {
       return {
         row: heading,
         formulas: PortfolioReportBuilder.buildSummaryFormulas_(PortfolioReportBuilder.buildSectionTotal_(heading, nextHeading), heading, columns, {
-          includePercentages
+          includePercentages,
+          recentRows: holdingRows(type)
         })
       };
     });
@@ -243,7 +252,10 @@ class PortfolioReportBuilder {
       const totalOf = (column) => `=SUM(${rows.map((row) => `${column}${row}`).join(",")})`;
       return {
         row: summaryRow,
-        formulas: PortfolioReportBuilder.buildSummaryFormulas_(totalOf, summaryRow, columns, { includePercentages })
+        formulas: PortfolioReportBuilder.buildSummaryFormulas_(totalOf, summaryRow, columns, {
+          includePercentages,
+          recentRows: types.flatMap(holdingRows)
+        })
       };
     };
 
@@ -285,7 +297,7 @@ class PortfolioReportBuilder {
     return PortfolioReportBuilder.buildSummaryFormulas_(totalOf, summaryRow, columns, options);
   }
 
-  static buildSummaryFormulas_(totalOf, summaryRow, columns, { includePercentages = true } = {}) {
+  static buildSummaryFormulas_(totalOf, summaryRow, columns, { includePercentages = true, recentRows = [] } = {}) {
     const { fees, costBasis, value, totalReturn, assetReturn, currencyEffect, distributions, accruedInterest } = columns;
     const buildPercentageOfCost = (column) => (includePercentages ? `=IFERROR(${column}${summaryRow}/${costBasis}${summaryRow},0)` : "");
 
@@ -301,7 +313,36 @@ class PortfolioReportBuilder {
       buildPercentageOfCost(assetReturn),
       totalOf(currencyEffect),
       buildPercentageOfCost(currencyEffect),
-      ...Array(6).fill("")
+      ...[columns.oneDayReturn, columns.oneMonthReturn, columns.threeMonthReturn].flatMap((column, period) =>
+        PortfolioReportBuilder.buildRecentSummaryFormulas_(
+          totalOf,
+          summaryRow,
+          column,
+          SheetTable.getColumnLetter(Portfolio.getIndex(Portfolio.oneDayReturnPercentageHeader) + period * 2),
+          recentRows
+        )
+      )
+    ];
+  }
+
+  static buildRecentSummaryFormulas_(totalOf, summaryRow, column, percentageColumn, holdings) {
+    const total = totalOf(column);
+    const references = total.startsWith("=SUM(") ? total.slice(5, -1) : "";
+    if (!references || holdings.length === 0) return ['=""', '=""'];
+    const isContiguous = holdings.every(
+      ({ row, weightColumn }, index) => row === holdings[0].row + index && weightColumn === holdings[0].weightColumn
+    );
+    const first = holdings[0];
+    const last = holdings[holdings.length - 1];
+    const returns = isContiguous
+      ? `${percentageColumn}${first.row}:${percentageColumn}${last.row}`
+      : `{${holdings.map(({ row }) => `${percentageColumn}${row}`).join(";")}}`;
+    const weights = isContiguous
+      ? `${first.weightColumn}${first.row}:${first.weightColumn}${last.row}`
+      : `{${holdings.map(({ row, weightColumn }) => `${weightColumn}${row}`).join(";")}}`;
+    return [
+      `=IF(COUNT(${references})=0,"",SUM(${references}))`,
+      `=IF(${column}${summaryRow}="","",IFERROR(SUMPRODUCT(IFERROR(${returns}*${weights},0))/SUMPRODUCT(IF(ISNUMBER(${returns}),${weights},0)),0))`
     ];
   }
 }

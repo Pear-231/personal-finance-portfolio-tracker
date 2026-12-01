@@ -1,8 +1,9 @@
 class PortfolioLayout {
-  constructor(builder, assets, assetColumns) {
+  constructor(builder, assets, assetColumns, transactionColumns) {
     this.builder = builder;
     this.assets = assets;
     this.assetColumns = assetColumns;
+    this.transactionColumns = transactionColumns;
   }
 
   build() {
@@ -72,7 +73,9 @@ class PortfolioLayout {
 
   buildRowFormulas_(row, sheetRow, { isCurrent, isOnlyRowOfAsset }) {
     const formulas = [this.buildAssetLookup_(sheetRow, Portfolio.currencyHeader, "currency")];
-    if (isCurrent) formulas.push(...this.buildCurrentLookups_(sheetRow, isOnlyRowOfAsset));
+    if (isCurrent) {
+      formulas.push(...this.buildCurrentLookups_(sheetRow, isOnlyRowOfAsset), ...this.buildAcquisitionFormulas_(sheetRow));
+    }
 
     const live = isCurrent ? this.buildLiveFormulas_(row, sheetRow) : null;
     if (!live) {
@@ -99,12 +102,32 @@ class PortfolioLayout {
     return formulas;
   }
 
+  buildAcquisitionFormulas_(sheetRow) {
+    const lastColumn = SheetTable.getColumnLetter(Math.max(13, ...Object.values(this.transactionColumns)));
+    const inputs = `$A${sheetRow},Transactions!$A$1:$${lastColumn},Assets!$A$1:$G,Assets!$L$1:$P`;
+    return [
+      [Portfolio.localAverageCostHeader, "LOCAL_AVERAGE_COST"],
+      [Portfolio.openDateHeader, "HOLDING_OPEN_DATE"],
+      [Portfolio.costBasisHeader, "COST_BASIS"],
+      [Portfolio.feesHeader, "HOLDING_FEES"],
+      [Portfolio.distributionsHeader, "HOLDING_INCOME"]
+    ].map(([header, name]) => ({
+      row: sheetRow,
+      column: Portfolio.getColumn(header),
+      formulas: [`=${name}(${inputs})`]
+    }));
+  }
+
   static buildExpectation_(row, sheetRow) {
     const figure = (header) => row[Portfolio.getIndex(header)];
 
     return {
       row: sheetRow,
       asset: row[0],
+      costBasis: figure(Portfolio.costBasisHeader),
+      fees: figure(Portfolio.feesHeader),
+      distributions: figure(Portfolio.distributionsHeader),
+      localAverageCost: figure(Portfolio.localAverageCostHeader),
       value: figure(Portfolio.valueHeader),
       totalReturn: figure(Portfolio.returnHeader),
       assetReturn: figure(Portfolio.assetReturnHeader),
@@ -181,7 +204,16 @@ class PortfolioLayout {
           summaryRows.map((half) => half[offset]),
           start + 2 + offset,
           Portfolio.totalColumns,
-          { includePercentages: false }
+          {
+            includePercentages: false,
+            recentRows: rows.flatMap((row, index) => {
+              if (!this.isHolding_(row)) return [];
+              const type = this.assets.get(row[0]).assetType;
+              if (offset === 1 && type === AssetTypes.pension) return [];
+              if (offset === 2 && AssetTypes.notInMarket.includes(type)) return [];
+              return [{ row: index + 2, weightColumn: index + 2 < summaryRows[1][0] ? Portfolio.letters.value : Portfolio.letters.costBasis }];
+            })
+          }
         )
       });
     }

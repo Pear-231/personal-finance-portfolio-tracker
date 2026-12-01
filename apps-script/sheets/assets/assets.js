@@ -125,6 +125,13 @@ class Assets {
 
     const rows = SheetTable.readRows(sheet);
 
+    return Assets.parseRanges([headers, ...rows]);
+  }
+
+  static parseRanges(descriptions, terms = []) {
+    const headers = [...descriptions[0], ...(terms[0] || [])];
+    const columnOf = new Map(headers.map((header, index) => [header, index]));
+    const rows = descriptions.slice(1).map((row, index) => [...row, ...(terms[index + 1] || [])]);
     const readCells = (row) => (header) => {
       return columnOf.has(header) ? row[columnOf.get(header)] : "";
     };

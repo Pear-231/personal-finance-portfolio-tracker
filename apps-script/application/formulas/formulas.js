@@ -14,6 +14,47 @@ function YAHOO_FINANCE_PRICE(ticker, currency, refresh) {
 }
 
 /**
+ * Remaining acquisition cost in pounds.
+ * @customfunction
+ */
+function COST_BASIS(asset, transactions, descriptions, terms) {
+  return HoldingCalculations.get(asset, "costBasis", transactions, descriptions, terms);
+}
+
+/**
+ * Average acquisition cost in the asset's currency.
+ * @customfunction
+ */
+function LOCAL_AVERAGE_COST(asset, transactions, descriptions, terms) {
+  return HoldingCalculations.get(asset, "localAverageCost", transactions, descriptions, terms);
+}
+
+/**
+ * Opening date of the current holding.
+ * @customfunction
+ */
+function HOLDING_OPEN_DATE(asset, transactions, descriptions, terms) {
+  const date = HoldingCalculations.get(asset, "openDate", transactions, descriptions, terms);
+  return date instanceof Date ? Dates.toSerial(date) : date;
+}
+
+/**
+ * Fees allocated to the remaining holding.
+ * @customfunction
+ */
+function HOLDING_FEES(asset, transactions, descriptions, terms) {
+  return HoldingCalculations.get(asset, "fees", transactions, descriptions, terms);
+}
+
+/**
+ * Income allocated to the remaining holding.
+ * @customfunction
+ */
+function HOLDING_INCOME(asset, transactions, descriptions, terms) {
+  return HoldingCalculations.get(asset, "income", transactions, descriptions, terms);
+}
+
+/**
  * The latest published price in pence of the asset named by its Custom Identifier (the address of its Legal & General fund page). A fund is priced
  * once a day, so this is not a live price.
  *

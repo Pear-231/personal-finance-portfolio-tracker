@@ -108,7 +108,7 @@ class Transactions {
 
   read() {
     if (this.sheet.getLastRow() < 2) return [];
-    const columns = this.findOptionalColumns_();
+    const columns = this.readOptionalColumns();
     const width = Math.max(Transactions.headers.length, columns.accruedInterest + 1, columns.positionId + 1);
     return SheetTable.readRows(this.sheet, width)
       .map((row, index) => Transactions.parseRow(row, index + 2, columns))
@@ -152,7 +152,7 @@ class Transactions {
     );
   }
 
-  findOptionalColumns_() {
+  readOptionalColumns() {
     const first = Transactions.headers.length;
     const columns = { accruedInterest: -1, positionId: -1 };
 

@@ -280,7 +280,8 @@ class Portfolio {
   static rebuild(spreadsheet, { ledgerRows, assets, sourceRows }, observations) {
     const builder = new PortfolioReportBuilder(ledgerRows, assets, observations, sourceRows);
     const assetColumns = new Assets(spreadsheet).readColumnLetters();
-    const layout = new PortfolioLayout(builder, assets, assetColumns).build();
+    const transactionColumns = new Transactions(spreadsheet).readOptionalColumns();
+    const layout = new PortfolioLayout(builder, assets, assetColumns, transactionColumns).build();
     let disagreements = [];
     Logger.runStep(Portfolio.sheetName, () => {
       const portfolio = Portfolio.open(spreadsheet);
@@ -298,7 +299,7 @@ class Portfolio {
     const names = disagreements.map((expected) => expected.asset).join(", ");
     return (
       `Portfolio rebuilt: ${layout.rows.length} rows, ${live} of them live. Check these rows, ` +
-      `whose figures differ from the code's by more than a percent: ${names}.`
+      `whose formulas contain errors or disagree with the accounting calculation: ${names}.`
     );
   }
 
@@ -373,8 +374,19 @@ class Portfolio {
         [currencyEffect, expected.currencyEffect]
       ];
 
+      const acquisitionPairs = [
+        [Portfolio.costBasisHeader, expected.costBasis],
+        [Portfolio.feesHeader, expected.fees],
+        [Portfolio.distributionsHeader, expected.distributions],
+        [Portfolio.localAverageCostHeader, expected.localAverageCost]
+      ];
+      const acquisitionDisagrees = acquisitionPairs.some(([header, wanted]) => {
+        const actual = cells[Portfolio.getIndex(header)];
+        return typeof actual !== "number" || Math.abs(actual - wanted) > 0.000001 * Math.max(1, Math.abs(wanted));
+      });
+
       const allowance = 0.5 + 0.01 * Math.abs(expected.value);
-      return pairs.some(([actual, wanted]) => typeof actual === "number" && Math.abs(actual - wanted) > allowance);
+      return acquisitionDisagrees || pairs.some(([actual, wanted]) => typeof actual !== "number" || Math.abs(actual - wanted) > allowance);
     });
   }
 
