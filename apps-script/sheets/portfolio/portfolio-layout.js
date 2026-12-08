@@ -232,6 +232,23 @@ class PortfolioLayout {
     return `=IFERROR($${column}${sheetRow}/$${Portfolio.letters.costBasis}${sheetRow},0)`;
   }
 
+  buildAccruedInterest_(sheetRow) {
+    const assetCell = `$A${sheetRow}`;
+    const lookup = (column) => Assets.buildLookup(this.assetColumns, column, assetCell);
+    // EDATE applies the same end-of-month clamping as Assets.subtractMonths_.
+    return (
+      `LET(valuationDay,TODAY(),couponRate,${lookup("couponRate")},frequency,${lookup("couponsPerYear")},` +
+      `maturityDate,${lookup("maturityDate")},stepMonths,12/frequency,` +
+      `monthsApart,12*(YEAR(maturityDate)-YEAR(valuationDay))+MONTH(maturityDate)-MONTH(valuationDay),` +
+      `initialPeriods,MAX(1,ROUNDUP(monthsApart/stepMonths,0)),` +
+      `periods,initialPeriods+IF(EDATE(maturityDate,-initialPeriods*stepMonths)>valuationDay,1,0),` +
+      `priorDate,EDATE(maturityDate,-periods*stepMonths),` +
+      `nextDate,EDATE(maturityDate,-(periods-1)*stepMonths),` +
+      `IF(valuationDay>=maturityDate,0,$${Portfolio.letters.quantity}${sheetRow}*couponRate/frequency*` +
+      `(valuationDay-priorDate)/(nextDate-priorDate)))`
+    );
+  }
+
   static buildDerivedFormulas_(r) {
     const c = Portfolio.letters;
     return [
@@ -259,7 +276,7 @@ class PortfolioLayout {
     const c = Portfolio.letters;
     const rate = Currencies.buildRateLookup(`$${c.currency}${r}`);
     const isBond = Assets.hasTerms(asset);
-    const accrued = isBond ? PortfolioData.buildLatestLookup(PortfolioData.accruedInterestHeader, `$A${r}`) : "0";
+    const accrued = isBond ? this.buildAccruedInterest_(r) : "0";
     const paid = isBond ? PortfolioData.buildLatestLookup(PortfolioData.accruedInterestPaidHeader, `$A${r}`) : "";
     const priceValue = `$${c.quantity}${r}*$${c.unitValue}${r}*${rate}`;
     const accruedInterest = `$${c.accruedInterest}${r}`;

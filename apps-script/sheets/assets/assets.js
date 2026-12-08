@@ -105,7 +105,10 @@ class Assets {
       quantity: findLetter(Assets.currentQuantityHeader),
       currency: findLetter(Assets.currencyHeader),
       price: findLetter(Assets.currentLocalValueHeader),
-      valuationDate: findLetter(Assets.valuationDateHeader)
+      valuationDate: findLetter(Assets.valuationDateHeader),
+      couponRate: findLetter(Assets.couponPercentageHeader),
+      couponsPerYear: findLetter(Assets.couponsPerYearHeader),
+      maturityDate: findLetter(Assets.maturityDateHeader)
     };
   }
 
